@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Galerie produits – Clair/Sombre + Animations</title>
+    <meta name="description" content="Galerie de 3 cartes produit avec effets de survol, bascule de thème clair/sombre et animations en fondu (HTML/CSS/JS pur)." />
+    <style>
+      /* ------------------------------
+         Design tokens (CSS variables)
+      -------------------------------*/
+      :root {
+        --bg: #ffffff;
+        --bg-muted: #f7f7f8;
+        --text: #0f172a; /* slate-900 */
+        --text-muted: #475569; /* slate-600 */
+        --card: #ffffff;
+        --border: #e5e7eb;
+        --accent: #2563eb; /* blue-600 */
+        --accent-press: #1d4ed8; /* blue-700 */
+        --ring: rgba(37, 99, 235, 0.35);
+        --shadow: 0 10px 20px rgba(2, 6, 23, 0.08), 0 2px 6px rgba(2, 6, 23, 0.04);
+      }
+      [data-theme="dark"] {
+        --bg: #0b1220;
+        --bg-muted: #0f172a;
+        --text: #e5e7eb;
+        --text-muted: #94a3b8;
+        --card: #111827;
+        --border: #1f2937;
+        --accent: #60a5fa; /* blue-300 */
+        --accent-press: #93c5fd; /* blue-300/200 */
+        --ring: rgba(96, 165, 250, 0.35);
+        --shadow: 0 10px 20px rgba(15, 23, 42, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+      }
+
+      /* Smooth theme transitions (respect reduced motion) */
+      .theme-transition *, .theme-transition {
+        transition: color 250ms ease, background-color 250ms ease, border-color 250ms ease, box-shadow 250ms ease;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .theme-transition *, .theme-transition { transition: none !important; }
+      }
+
+      /* Base */
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+        background: radial-gradient(1200px 600px at 80% -10%, var(--bg-muted), var(--bg)), var(--bg);
+        color: var(--text);
+      }
+      .container {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 24px; /* mobile-safe */
+      }
+
+      /* Header */
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 8px 0 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand__logo {
+        width: 36px; height: 36px; border-radius: 12px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-press));
+        box-shadow: 0 6px 16px var(--ring);
+      }
+      .brand__title { font-size: 1.25rem; font-weight: 700; letter-spacing: .2px; }
+      .brand__subtitle { font-size: .9rem; color: var(--text-muted); }
+
+      /* Theme toggle */
+      .toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .toggle button {
+        appearance: none; -webkit-appearance: none;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 8px 12px;
+        line-height: 0;
+        display: inline-flex; align-items: center; gap: 10px;
+        cursor: pointer;
+        box-shadow: var(--shadow);
+      }
+      .toggle button:hover { box-shadow: 0 12px 24px rgba(0,0,0,.08); }
+      .toggle button:active { transform: translateY(1px); }
+      .toggle button:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--ring); }
+      .toggle svg { width: 20px; height: 20px; }
+      .toggle__label { font-size: .9rem; color: var(--text-muted); }
+
+      /* Gallery grid */
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      @media (max-width: 980px) { .gallery { grid-template-columns: repeat(2, 1fr); } }
+      @media (max-width: 640px) { .gallery { grid-template-columns: 1fr; } }
+
+      /* Card */
+      .card {
+        position: relative;
+        border: 1px solid var(--border);
+        background: var(--card);
+        border-radius: 20px;
+        overflow: hidden;
+        box-shadow: var(--shadow);
+        transform-style: preserve-3d;
+        transform: perspective(900px) rotateX(0) rotateY(0) translateZ(0);
+        transition: transform 300ms ease, box-shadow 300ms ease, border-color 300ms ease;
+        opacity: 0; /* for reveal animation */
+        translate: 0 10px; /* initial offset */
+      }
+      .card.in-view { opacity: 1; translate: 0 0; transition: transform 300ms ease, box-shadow 300ms ease, border-color 300ms ease, opacity 700ms ease, translate 700ms ease; }
+      @media (prefers-reduced-motion: reduce) {
+        .card { opacity: 1; translate: 0; transition: none; }
+        .card.in-view { transition: none; }
+      }
+
+      .card:hover { box-shadow: 0 18px 40px rgba(0,0,0,.12); }
+      .card:focus-within { outline: none; box-shadow: 0 0 0 4px var(--ring); }
+
+      .card__media {
+        position: relative;
+        aspect-ratio: 16 / 10;
+        background: linear-gradient(135deg, #e2e8f0, #f1f5f9);
+        overflow: hidden;
+      }
+      [data-theme="dark"] .card__media {
+        background: linear-gradient(135deg, #0f172a, #111827);
+      }
+      .card__media img {
+        width: 100%; height: 100%; object-fit: cover; display: block;
+        opacity: 0; transition: opacity 500ms ease;
+      }
+      .card__media img.is-loaded { opacity: 1; }
+
+      .badge {
+        position: absolute; top: 12px; left: 12px;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 6px 10px; font-size: .75rem; font-weight: 600;
+        border-radius: 999px;
+        box-shadow: var(--shadow);
+        user-select: none;
+      }
+
+      .card__body { padding: 16px 16px 18px; display: grid; gap: 10px; }
+      .title {
+        font-size: 1.05rem; font-weight: 700; letter-spacing: .2px;
+      }
+      .desc { color: var(--text-muted); font-size: .95rem; }
+
+      .meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .price { font-weight: 800; letter-spacing: .3px; }
+      .cta {
+        appearance: none; -webkit-appearance: none;
+        border: 1px solid var(--border);
+        background: var(--accent);
+        color: white;
+        font-weight: 700;
+        border-radius: 12px;
+        padding: 10px 14px;
+        cursor: pointer;
+        transition: transform 120ms ease, box-shadow 200ms ease, background-color 200ms ease;
+        box-shadow: 0 8px 18px var(--ring);
+      }
+      .cta:hover { transform: translateY(-1px); }
+      .cta:active { transform: translateY(0); background: var(--accent-press); }
+      .cta:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--ring); }
+
+      /* Footer */
+      .footer { text-align: center; color: var(--text-muted); font-size: .9rem; margin-top: 26px; }
+
+      /* Utility: visually-hidden for accessibility */
+      .visually-hidden { position: absolute !important; height: 1px; width: 1px; overflow: hidden; clip: rect(1px, 1px, 1px, 1px); white-space: nowrap; }
+    </style>
+  </head>
+  <body>
+    <div class="container theme-transition">
+      <header class="header" aria-label="En-tête de la page">
+        <div class="brand" aria-label="Marque">
+          <div class="brand__logo" aria-hidden="true"></div>
+          <div>
+            <div class="brand__title">Boutique Nova</div>
+            <div class="brand__subtitle">Galerie de présentation</div>
+          </div>
+        </div>
+        <div class="toggle">
+          <span id="theme-label" class="toggle__label">Thème : clair</span>
+          <button id="theme-toggle" type="button" aria-pressed="false" aria-describedby="theme-help">
+            <svg id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2m10-10h-2M4 12H2m15.364 6.364-1.414-1.414M8.05 8.05 6.636 6.636m10.728 0-1.414 1.414M8.05 15.95 6.636 17.364"/></svg>
+            <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <span class="visually-hidden">Basculer le thème clair/sombre</span>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section class="gallery" aria-label="Galerie de produits">
+          <!-- Card 1 -->
+          <article class="card" tabindex="0" style="--i:1">
+            <div class="card__media">
+              <img src="https://images.ctfassets.net/hnk2vsx53n6l/5Q0rYXEAdmwbaUqwWnig7j/4dd37249c707b2811f11379452d652ce/27295dc89cbefb102167fab1371366bf4dc3b6e3.png?w=4000&h=4000&fm=avif&f=center&fit=fill&q=80" alt="Baskets Nova X en coloris blanc et bleu" loading="lazy" />
+              <span class="badge">Nouveau</span>
+            </div>
+            <div class="card__body">
+              <h3 class="title">Basket Nova X</h3>
+              <p class="desc">Confort respirant et semelle mousse. Idéales pour la ville et le sport.</p>
+              <div class="meta">
+                <span class="price">55 800 FCFA</span>
+                <button class="cta" type="button">Ajouter</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 2 -->
+          <article class="card" tabindex="0" style="--i:2">
+            <div class="card__media">
+              <img src="https://techedt.gumlet.io/wp-content/uploads/2024/08/SteelSeries-unveils-the-Arctis-Nova-5-wireless-headset-for-multi-platform-gaming-1068x601.jpg.webp?compress=true&quality=80&w=1000&dpr=1" alt="Casque audio Nova Beat, circum-aural" loading="lazy" />
+              <span class="badge">Meilleure vente</span>
+            </div>
+            <div class="card__body">
+              <h3 class="title">Casque Nova Beat</h3>
+              <p class="desc">Réduction de bruit passive et autonomie 40h. Son clair et enveloppant.</p>
+              <div class="meta">
+                <span class="price">92 500 FCFA</span>
+                <button class="cta" type="button">Ajouter</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card 3 -->
+          <article class="card" tabindex="0" style="--i:3">
+            <div class="card__media">
+              <img src="https://www.fitness-trackers.fr/wp-content/uploads/2022/03/1750070330643.jpg" alt="Montre connectée Nova Watch" loading="lazy" />
+              <span class="badge">-20%</span>
+            </div>
+            <div class="card__body">
+              <h3 class="title">Montre Nova</h3>
+              <p class="desc">Suivi santé et notifications. Écran AMOLED 1,6'' lumineux.</p>
+              <div class="meta">
+                <span class="price">100 000 FCFA</span>
+                <button class="cta" type="button">Ajouter</button>
+              </div>
+            </div>
+          </article>
+        </section>
+      </main>
+
+      <p id="theme-help" class="footer">Astuce : appuyez sur <kbd>T</kbd> pour basculer le thème. Les animations respectent <em>prefers-reduced-motion</em>.</p>
+    </div>
+
+    <script>
+      // ------------------------------
+      // Utils
+      // ------------------------------
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+      // ------------------------------
+      // Theme handling (pref + persistence)
+      // ------------------------------
+      const root = document.documentElement;
+      const toggleBtn = $('#theme-toggle');
+      const label = $('#theme-label');
+      const iconSun = $('#icon-sun');
+      const iconMoon = $('#icon-moon');
+      const THEME_KEY = 'novashop-theme';
+
+      function applyTheme(theme, withTransition = true) {
+        if (withTransition) document.body.classList.add('theme-transition');
+        root.setAttribute('data-theme', theme);
+        toggleBtn.setAttribute('aria-pressed', theme === 'dark');
+        label.textContent = `Thème\u00A0: ${theme === 'dark' ? 'sombre' : 'clair'}`;
+        iconSun.style.display = theme === 'dark' ? 'none' : '';
+        iconMoon.style.display = theme === 'dark' ? '' : 'none';
+        localStorage.setItem(THEME_KEY, theme);
+        // Remove transition class after the paint to avoid animating layout forever
+        window.requestAnimationFrame(() => {
+          setTimeout(() => document.body.classList.remove('theme-transition'), 300);
+        });
+      }
+
+      function detectInitialTheme() {
+        const stored = localStorage.getItem(THEME_KEY);
+        if (stored === 'light' || stored === 'dark') return stored;
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+
+      applyTheme(detectInitialTheme(), false);
+
+      toggleBtn.addEventListener('click', () => {
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+      });
+      // Keyboard shortcut T/t
+      window.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 't') {
+          e.preventDefault();
+          toggleBtn.click();
+        }
+      });
+
+      // Reflect system changes live (optional)
+      if (window.matchMedia) {
+        const mm = window.matchMedia('(prefers-color-scheme: dark)');
+        mm.addEventListener('change', (e) => {
+          // Only auto-follow if user hasn't explicitly chosen a theme yet
+          if (!localStorage.getItem(THEME_KEY)) {
+            applyTheme(e.matches ? 'dark' : 'light');
+          }
+        });
+      }
+
+      // ------------------------------
+      // Card reveal (fade & slide) when in viewport
+      // ------------------------------
+      const cards = $$('.card');
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (!prefersReduced && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('in-view');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { root: null, threshold: 0.15 });
+        cards.forEach((c, idx) => io.observe(c));
+      } else {
+        cards.forEach((c) => c.classList.add('in-view'));
+      }
+
+      // ------------------------------
+      // Hover tilt (subtle 3D effect)
+      // ------------------------------
+      const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
+      cards.forEach((card) => {
+        card.addEventListener('mousemove', (e) => {
+          const r = card.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          const dx = (e.clientX - cx) / (r.width / 2);
+          const dy = (e.clientY - cy) / (r.height / 2);
+          const rotX = clamp(-dy * 6, -8, 8);
+          const rotY = clamp(dx * 6, -8, 8);
+          card.style.transform = `perspective(900px) rotateX(${rotX}deg) rotateY(${rotY}deg) translateZ(0)`;
+        });
+        card.addEventListener('mouseleave', () => {
+          card.style.transform = 'perspective(900px) rotateX(0) rotateY(0) translateZ(0)';
+        });
+      });
+
+      // ------------------------------
+      // Lazy image fade-in once loaded
+      // ------------------------------
+      const imgs = $$('img');
+      imgs.forEach((img) => {
+        if (img.complete) img.classList.add('is-loaded');
+        img.addEventListener('load', () => img.classList.add('is-loaded'));
+      });
+
+      // Demo: CTA button feedback
+      $$('.cta').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btn.textContent = 'Ajouté ✓';
+          setTimeout(() => (btn.textContent = 'Ajouter'), 1200);
+        });
+      });
+    </script>
+  </body>
+</html>
